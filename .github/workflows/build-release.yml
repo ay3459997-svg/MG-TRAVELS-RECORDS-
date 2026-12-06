@@ -56,9 +56,20 @@ jobs:
           java -version 2>&1
           JAVA_VER_LINE=$(java -version 2>&1 | head -n 1)
           echo "Detected Java version header: ${JAVA_VER_LINE}"
-          MAJOR=$(echo "${JAVA_VER_LINE}" | sed -E 's/.*version "([0-9]+)(\.[0-9]+)?.*".*/\1/')
+          RAW_VER=$(printf '%s' "${JAVA_VER_LINE}" | sed -nE 's/.*version "([^"]+)".*/\1/p')
+          if [ -z "${RAW_VER}" ]; then
+            echo "ERROR: Could not detect Java version from: ${JAVA_VER_LINE}"
+            exit 1
+          fi
+          FIRST_NUM=$(printf '%s' "${RAW_VER}" | cut -d'.' -f1)
+          if [ "${FIRST_NUM}" = "1" ]; then
+            MAJOR=$(printf '%s' "${RAW_VER}" | cut -d'.' -f2)
+          else
+            MAJOR="${FIRST_NUM}"
+          fi
+          MAJOR=$(printf '%s' "${MAJOR}" | sed -E 's/[^0-9].*//')
           if ! [[ "${MAJOR}" =~ ^[0-9]+$ ]]; then
-            echo "ERROR: Could not detect Java major version from: ${JAVA_VER_LINE}"
+            echo "ERROR: Could not detect Java major version from: ${RAW_VER}"
             exit 1
           fi
           echo "Detected Java major version: ${MAJOR}"
@@ -79,6 +90,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
+          cache-provider: 'basic'
 
       - name: Create temporary debug keystore
         run: |
@@ -268,6 +280,7 @@ jobs:
             echo "- **Assets:**" >> "$GITHUB_STEP_SUMMARY"
             echo "${ASSETS}" >> "$GITHUB_STEP_SUMMARY"
           else
+            echo "::warning::GitHub Release creation did not succeed, but the Android and Windows workflow artifacts remain available for download."
             echo "## MG TRAVELS Debug Builds Completed (Release Creation Skipped/Failed)" >> "$GITHUB_STEP_SUMMARY"
             echo "The Android APK (\`app-debug-apk\`) and Windows Desktop (\`car-booking-windows-debug\`) workflow artifacts were built and uploaded above for direct download in GitHub Actions." >> "$GITHUB_STEP_SUMMARY"
             echo "" >> "$GITHUB_STEP_SUMMARY"
