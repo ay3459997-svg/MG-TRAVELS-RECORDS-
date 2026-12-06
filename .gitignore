@@ -1,0 +1,16 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+*.keystore
+*.jks
+debug.keystore
+.gradle/
+app/build/
+release-windows/
+car-booking-windows-debug.zip
+release-assets/

@@ -1,0 +1,6 @@
+{
+  "name": "MG TRAVELS",
+  "description": "Car Booking, Fleet, Driver & Accounting Management System for Android and Windows",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

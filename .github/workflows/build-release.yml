@@ -1,0 +1,275 @@
+name: Build and Publish Android & Windows Debug Releases
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Android Debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build web bundle for Android WebView
+        run: |
+          npm run build
+          rm -rf app/src/main/assets/www
+          mkdir -p app/src/main/assets/www
+          cp -r dist/. app/src/main/assets/www/
+          test -f app/src/main/assets/www/index.html
+
+      - name: Set up Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Verify Java environment
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME:-}"
+          if [ -z "${JAVA_HOME:-}" ]; then
+            echo "ERROR: JAVA_HOME is not set."
+            exit 1
+          fi
+          java -version 2>&1
+          JAVA_VER_LINE=$(java -version 2>&1 | head -n 1)
+          echo "Detected Java version header: ${JAVA_VER_LINE}"
+          MAJOR=$(echo "${JAVA_VER_LINE}" | sed -E 's/.*version "([0-9]+)(\.[0-9]+)?.*".*/\1/')
+          if ! [[ "${MAJOR}" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: Could not detect Java major version from: ${JAVA_VER_LINE}"
+            exit 1
+          fi
+          echo "Detected Java major version: ${MAJOR}"
+          if [ "${MAJOR}" -lt 17 ]; then
+            echo "ERROR: Java 17 or newer is required, found Java ${MAJOR}."
+            exit 1
+          fi
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: |
+            platform-tools
+            platforms;android-36
+            build-tools;36.0.0
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Create temporary debug keystore
+        run: |
+          if [ ! -f "./debug.keystore" ]; then
+            "${JAVA_HOME}/bin/keytool" -genkeypair -v \
+              -keystore ./debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          test -f "./debug.keystore"
+
+      - name: Build Android Debug APK
+        run: gradle :app:assembleDebug --stacktrace --no-daemon
+
+      - name: Verify Android Debug APK output
+        run: |
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "${APK_PATH}" ] || [ ! -s "${APK_PATH}" ]; then
+            echo "ERROR: Expected APK not found or empty at ${APK_PATH}"
+            if [ -d "app/build/outputs/apk" ]; then
+              find app/build/outputs/apk -type f
+            fi
+            exit 1
+          fi
+          ls -lh "${APK_PATH}"
+
+      - name: Upload Android Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows Desktop App
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          if (Test-Path "package-lock.json") {
+            npm ci
+          } else {
+            npm install
+          }
+
+      - name: Build Windows Desktop Application
+        shell: pwsh
+        run: npm run package:win
+
+      - name: Verify Windows Desktop output and create ZIP
+        shell: pwsh
+        run: |
+          $appDir = "release-windows\MG-TRAVELS-win32-x64"
+          if (-not (Test-Path $appDir)) {
+            Write-Error "Missing Windows package directory: $appDir"
+            exit 1
+          }
+
+          $exeFiles = Get-ChildItem -Path $appDir -Filter "*.exe" -File
+          $dllFiles = Get-ChildItem -Path $appDir -Filter "*.dll" -File
+          $dataFiles = Get-ChildItem -Path $appDir -Include "*.dat","*.pak","*.bin" -File -Recurse
+
+          if (-not $exeFiles -or $exeFiles.Count -eq 0) {
+            Write-Error "No .exe executable found inside $appDir"
+            exit 1
+          }
+          if (-not $dllFiles -or $dllFiles.Count -eq 0) {
+            Write-Error "No runtime .dll files found inside $appDir"
+            exit 1
+          }
+          if (-not $dataFiles -or $dataFiles.Count -eq 0) {
+            Write-Error "No Electron runtime data files found inside $appDir"
+            exit 1
+          }
+          if (-not (Test-Path "$appDir\resources\app.asar")) {
+            Write-Error "Missing packaged app archive at $appDir\resources\app.asar"
+            exit 1
+          }
+
+          $zipPath = "car-booking-windows-debug.zip"
+          if (Test-Path $zipPath) {
+            Remove-Item $zipPath -Force
+          }
+          Compress-Archive -Path $appDir -DestinationPath $zipPath -Force
+
+          if (-not (Test-Path $zipPath) -or ((Get-Item $zipPath).Length -le 0)) {
+            Write-Error "Failed to create non-empty archive at $zipPath"
+            exit 1
+          }
+          Get-Item $zipPath | Select-Object Name, Length
+
+      - name: Upload Windows Desktop artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: car-booking-windows-debug
+          path: car-booking-windows-debug.zip
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Debug Release
+    needs: [build-android, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Android Debug APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: app-debug-apk
+          path: release-assets/android
+
+      - name: Download Windows Desktop artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: car-booking-windows-debug
+          path: release-assets/windows
+
+      - name: Verify release assets and GitHub CLI
+        run: |
+          test -f "release-assets/android/app-debug.apk" -a -s "release-assets/android/app-debug.apk"
+          test -f "release-assets/windows/car-booking-windows-debug.zip" -a -s "release-assets/windows/car-booking-windows-debug.zip"
+          gh --version
+          ls -lh release-assets/android/app-debug.apk release-assets/windows/car-booking-windows-debug.zip
+
+      - name: Create GitHub Release
+        id: create_release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="debug-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          TITLE="Car Booking Manager - Debug Build #${{ github.run_number }}"
+
+          cat <<'EOF' > release-notes.md
+          ### MG TRAVELS — Car Booking Management System (Debug Build)
+
+          - **Android Debug APK:** `app-debug.apk` built from commit `${{ github.sha }}`
+          - **Windows Desktop Debug App:** `car-booking-windows-debug.zip` built from commit `${{ github.sha }}`
+          - **Workflow Run:** `#${{ github.run_number }}`
+          - **Workflow Attempt:** `#${{ github.run_attempt }}`
+          - **Commit SHA:** `${{ github.sha }}`
+          - **Purpose:** Built for internal testing and verification only.
+          - **Release Notice:** Not an official Google Play Store or Microsoft Store production release.
+          - **Signing Notice:** Android APK is signed with a temporary CI debug keystore; Windows desktop bundle is an unsigned debug package.
+          EOF
+
+          gh release create "${TAG}" \
+            "release-assets/android/app-debug.apk" \
+            "release-assets/windows/car-booking-windows-debug.zip" \
+            --repo "${{ github.repository }}" \
+            --title "${TITLE}" \
+            --notes-file release-notes.md \
+            --target "${{ github.sha }}" \
+            --latest
+
+      - name: Report Build and Download Results
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="debug-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          if [ "${{ steps.create_release.outcome }}" = "success" ]; then
+            echo "## MG TRAVELS Debug Builds Published" >> "$GITHUB_STEP_SUMMARY"
+            gh release view "${TAG}" --repo "${{ github.repository }}" --json tagName,name,url,assets > release-info.json
+            cat release-info.json
+            RELEASE_URL=$(node -e "const d=JSON.parse(require('fs').readFileSync('release-info.json','utf8')); console.log(d.url)")
+            RELEASE_NAME=$(node -e "const d=JSON.parse(require('fs').readFileSync('release-info.json','utf8')); console.log(d.name)")
+            ASSETS=$(node -e "const d=JSON.parse(require('fs').readFileSync('release-info.json','utf8')); console.log(d.assets.map(a=>'- '+a.name).join('\n'))")
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "- **Release Title:** ${RELEASE_NAME}" >> "$GITHUB_STEP_SUMMARY"
+            echo "- **Tag:** \`${TAG}\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "- **Release URL:** ${RELEASE_URL}" >> "$GITHUB_STEP_SUMMARY"
+            echo "- **Assets:**" >> "$GITHUB_STEP_SUMMARY"
+            echo "${ASSETS}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## MG TRAVELS Debug Builds Completed (Release Creation Skipped/Failed)" >> "$GITHUB_STEP_SUMMARY"
+            echo "The Android APK (\`app-debug-apk\`) and Windows Desktop (\`car-booking-windows-debug\`) workflow artifacts were built and uploaded above for direct download in GitHub Actions." >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "If release creation failed due to permissions, enable **Read and write permissions** under **Settings > Actions > General > Workflow permissions**." >> "$GITHUB_STEP_SUMMARY"
+          fi

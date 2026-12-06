@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MGTravels" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#0E3B8A</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+    </style>
+</resources>
