@@ -1,0 +1,76 @@
+{
+  "entities": {
+    "Booking": {
+      "description": "Car booking record",
+      "properties": {
+        "id": { "type": "string", "maxLength": 30 },
+        "bookingDate": { "type": "string", "maxLength": 20 },
+        "travelDate": { "type": "string", "maxLength": 20 },
+        "pickupTime": { "type": "string", "maxLength": 20 },
+        "customerId": { "type": "string", "maxLength": 30 },
+        "driverId": { "type": "string", "maxLength": 30 },
+        "vehicleId": { "type": "string", "maxLength": 30 },
+        "pickupAddress": { "type": "string", "maxLength": 200 },
+        "dropAddress": { "type": "string", "maxLength": 200 },
+        "tripType": { "type": "string", "maxLength": 40 },
+        "totalKm": { "type": "number" },
+        "bookingAmount": { "type": "number" },
+        "advancePayment": { "type": "number" },
+        "status": { "type": "string", "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 500 }
+      }
+    },
+    "Customer": {
+      "description": "Customer profile",
+      "properties": {
+        "id": { "type": "string", "maxLength": 30 },
+        "fullName": { "type": "string", "maxLength": 100 },
+        "mobileNumber": { "type": "string", "maxLength": 30 },
+        "whatsappNumber": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "Driver": {
+      "description": "Driver profile",
+      "properties": {
+        "id": { "type": "string", "maxLength": 30 },
+        "name": { "type": "string", "maxLength": 100 },
+        "mobileNumber": { "type": "string", "maxLength": 30 },
+        "availabilityStatus": { "type": "string", "maxLength": 30 }
+      }
+    },
+    "Vehicle": {
+      "description": "Vehicle fleet item",
+      "properties": {
+        "id": { "type": "string", "maxLength": 30 },
+        "name": { "type": "string", "maxLength": 100 },
+        "registrationNumber": { "type": "string", "maxLength": 40 },
+        "availability": { "type": "string", "maxLength": 30 }
+      }
+    },
+    "Transaction": {
+      "description": "Income or expense ledger record",
+      "properties": {
+        "id": { "type": "string", "maxLength": 30 },
+        "type": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "maxLength": 40 },
+        "amount": { "type": "number" }
+      }
+    }
+  },
+  "firestore": {
+    "collections": {
+      "users": {
+        "schema": "User",
+        "description": "User profiles and settings",
+        "subcollections": {
+          "bookings": { "schema": "Booking" },
+          "customers": { "schema": "Customer" },
+          "drivers": { "schema": "Driver" },
+          "vehicles": { "schema": "Vehicle" },
+          "transactions": { "schema": "Transaction" }
+        }
+      }
+    }
+  }
+}
