@@ -26,7 +26,7 @@ interface SettingsViewProps {
   onNavigate: (section: AppSection) => void;
 }
 
-const DEFAULT_LOGO_PATH = '/assets/aistudio/Screenshot_20261206_125948_62b9cee0.jpg';
+const DEFAULT_LOGO_PATH = '/assets/app-icon.png';
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   db,

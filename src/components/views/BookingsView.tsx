@@ -396,7 +396,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
                 const drv = db.drivers.find((d) => d.id === b.driverId);
                 const veh = db.vehicles.find((v) => v.id === b.vehicleId);
                 const rem = getBookingRemainingAmount(b, paymentsMap);
-                const isAssigned = Boolean(b.driverId && b.vehicleId);
+                const isAssigned = Boolean(b.driverId || b.vehicleId);
 
                 return (
                   <div
@@ -579,6 +579,21 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="inline-flex items-center gap-1">
+                            {(b.driverId || b.vehicleId) ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onShareWhatsApp(
+                                    b.driverId ? 'to-driver' : 'to-customer',
+                                    b
+                                  )
+                                }
+                                title="WhatsApp Dispatch (Driver / Customer)"
+                                className="p-2 rounded-lg text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                              >
+                                <MessageCircle className="w-4 h-4" />
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               onClick={() => openEditModal(b)}
@@ -627,7 +642,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
               const veh = db.vehicles.find((v) => v.id === liveBooking.vehicleId);
               const paid = getBookingPaidAmount(liveBooking, paymentsMap);
               const rem = getBookingRemainingAmount(liveBooking, paymentsMap);
-              const isAssigned = Boolean(liveBooking.driverId && liveBooking.vehicleId);
+              const isAssigned = Boolean(liveBooking.driverId || liveBooking.vehicleId);
               const bookingTxns = db.transactions.filter(
                 (t) => t.bookingId === liveBooking.id
               );
@@ -766,7 +781,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
                     </div>
                   ) : (
                     <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3 text-xs text-amber-800 dark:text-amber-300">
-                      Assign both a driver and vehicle to enable WhatsApp dispatch buttons.
+                      Assign a driver or vehicle to enable WhatsApp dispatch buttons.
                     </div>
                   )}
 

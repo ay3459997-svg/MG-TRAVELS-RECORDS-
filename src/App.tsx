@@ -12,7 +12,7 @@ import {
 import { DesktopSidebar } from './components/layout/DesktopSidebar';
 import { MobileNav, QuickActionType } from './components/layout/MobileNav';
 import { TopHeader } from './components/layout/TopHeader';
-import { WhatsAppModal } from './components/common/WhatsAppModal';
+import { WhatsAppModal, WhatsAppPairContext } from './components/common/WhatsAppModal';
 import { ReceiptModal } from './components/common/ReceiptModal';
 import { DashboardView } from './components/views/DashboardView';
 import { BookingsView } from './components/views/BookingsView';
@@ -50,6 +50,12 @@ import {
   AgentContent,
   AgentToolExecutors,
 } from './utils/aiAgent';
+import {
+  GoogleAuthUser,
+  googleSignIn,
+  googleSignOut,
+  initGoogleAuth,
+} from './utils/googleWorkspace';
 
 export default function App() {
   const store = useAppStore();
@@ -61,6 +67,12 @@ export default function App() {
     typeof window !== 'undefined' ? window.innerWidth < 1024 : false
   );
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+
+  // Google / Gmail OAuth State (token kept strictly in memory inside googleWorkspace.ts)
+  const [googleUser, setGoogleUser] = useState<GoogleAuthUser | null>(null);
+  const [hasLiveToken, setHasLiveToken] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authBannerError, setAuthBannerError] = useState<string | null>(null);
 
   // Cross-view triggers
   const [selectedBookingForView, setSelectedBookingForView] =
@@ -91,17 +103,62 @@ export default function App() {
     recipientLabel: string;
     recipientPhone: string;
     message: string;
+    pairContext?: WhatsAppPairContext | null;
   }>({
     open: false,
     title: '',
     recipientLabel: '',
     recipientPhone: '',
     message: '',
+    pairContext: null,
   });
   const [receiptBooking, setReceiptBooking] = useState<Booking | null>(null);
   const [agentDrawerOpen, setAgentDrawerOpen] = useState(false);
   const [agentMessages, setAgentMessages] = useState<AgentChatMessage[]>([]);
   const [agentHistory, setAgentHistory] = useState<AgentContent[]>([]);
+
+  useEffect(() => {
+    const unsubscribe = initGoogleAuth(({ user, hasLiveToken: tokenLive }) => {
+      setGoogleUser(user);
+      setHasLiveToken(tokenLive);
+      if (user?.email) {
+        store.updateGoogleBackupSettings({ connectedEmail: user.email });
+      }
+    });
+    return () => unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleGoogleSignIn = async (): Promise<string | null> => {
+    setAuthLoading(true);
+    setAuthBannerError(null);
+    try {
+      const result = await googleSignIn();
+      setGoogleUser(result.user);
+      setHasLiveToken(true);
+      if (result.user.email) {
+        store.updateGoogleBackupSettings({ connectedEmail: result.user.email });
+      }
+      return result.accessToken;
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Google sign-in was cancelled or blocked. Allow popups and try again.';
+      setAuthBannerError(msg);
+      return null;
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleGoogleSignOut = async (): Promise<void> => {
+    await googleSignOut();
+    setGoogleUser(null);
+    setHasLiveToken(false);
+    setAuthBannerError(null);
+    store.updateGoogleBackupSettings({ connectedEmail: null });
+  };
 
   useEffect(() => {
     const onResize = () => {
@@ -159,41 +216,52 @@ export default function App() {
     const vehicle = db.vehicles.find((v) => v.id === booking.vehicleId);
     const remainingAmount = getBookingRemainingAmount(booking, paymentsMap);
 
-    if (type === 'to-driver') {
-      const msg = buildCustomerDetailsForDriverMessage({
-        booking,
-        customer,
-        vehicle,
-        businessName: db.settings.businessName,
-        dateFormat: db.settings.dateFormat,
-      });
-      setWaState({
-        open: true,
-        title: `Send Customer Details to Driver (${booking.id})`,
+    const toDriverMsg = buildCustomerDetailsForDriverMessage({
+      booking,
+      customer,
+      vehicle,
+      businessName: db.settings.businessName,
+      dateFormat: db.settings.dateFormat,
+    });
+    const toCustomerMsg = buildDriverDetailsForCustomerMessage({
+      booking,
+      customer,
+      driver,
+      vehicle,
+      businessName: db.settings.businessName,
+      businessPhone: db.settings.phoneNumber,
+      dateFormat: db.settings.dateFormat,
+      remainingAmount,
+    });
+
+    const pairContext: WhatsAppPairContext = {
+      bookingId: booking.id,
+      initialDirection: type,
+      toDriver: {
         recipientLabel: driver?.name || 'Driver',
         recipientPhone: driver?.whatsappNumber || driver?.mobileNumber || '',
-        message: msg,
-      });
-    } else {
-      const msg = buildDriverDetailsForCustomerMessage({
-        booking,
-        customer,
-        driver,
-        vehicle,
-        businessName: db.settings.businessName,
-        businessPhone: db.settings.phoneNumber,
-        dateFormat: db.settings.dateFormat,
-        remainingAmount,
-      });
-      setWaState({
-        open: true,
-        title: `Send Driver Details to Customer (${booking.id})`,
+        message: toDriverMsg,
+      },
+      toCustomer: {
         recipientLabel: customer?.fullName || 'Customer',
-        recipientPhone:
-          customer?.whatsappNumber || customer?.mobileNumber || '',
-        message: msg,
-      });
-    }
+        recipientPhone: customer?.whatsappNumber || customer?.mobileNumber || '',
+        message: toCustomerMsg,
+      },
+    };
+
+    const initial = type === 'to-driver' ? pairContext.toDriver : pairContext.toCustomer;
+
+    setWaState({
+      open: true,
+      title:
+        type === 'to-driver'
+          ? `Send Customer Details to Driver (${booking.id})`
+          : `Send Driver Details to Customer (${booking.id})`,
+      recipientLabel: initial.recipientLabel,
+      recipientPhone: initial.recipientPhone,
+      message: initial.message,
+      pairContext,
+    });
   };
 
   const handleWhatsAppCustomer = (c: Customer) => {
@@ -203,6 +271,7 @@ export default function App() {
       recipientLabel: c.fullName,
       recipientPhone: c.whatsappNumber || c.mobileNumber,
       message: `Namaste ${c.fullName},\nGreetings from *${db.settings.businessName}*! How may we assist you with your upcoming cab requirement?`,
+      pairContext: null,
     });
   };
 
@@ -213,6 +282,7 @@ export default function App() {
       recipientLabel: d.name,
       recipientPhone: d.whatsappNumber || d.mobileNumber,
       message: `Hello ${d.name},\nMessage from *${db.settings.businessName}* dispatch desk. Please confirm your availability for today's duty.`,
+      pairContext: null,
     });
   };
 
@@ -332,6 +402,14 @@ export default function App() {
           onSelectSection={setActiveSection}
           settings={db.settings}
           unreadNotifications={notifications.length}
+          googleUser={googleUser}
+          authLoading={authLoading}
+          onGoogleSignIn={() => {
+            void handleGoogleSignIn();
+          }}
+          onGoogleSignOut={() => {
+            void handleGoogleSignOut();
+          }}
           onTogglePlatformPreview={() =>
             store.updateSettings({
               platformView:
@@ -349,6 +427,12 @@ export default function App() {
           onSearchChange={setGlobalSearch}
           settings={db.settings}
           unreadNotifications={notifications.length}
+          googleUser={googleUser}
+          hasLiveToken={hasLiveToken}
+          authLoading={authLoading}
+          onGoogleSignIn={() => {
+            void handleGoogleSignIn();
+          }}
           onOpenNotifications={() => setActiveSection('notifications')}
           onOpenGoogleBackup={() => setActiveSection('google')}
           onOpenAiAgent={() => {
@@ -365,6 +449,19 @@ export default function App() {
             store.updateSettings({ platformView: 'auto' })
           }
         />
+
+        {authBannerError ? (
+          <div className="mx-4 sm:mx-6 mt-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between gap-3">
+            <span>{authBannerError}</span>
+            <button
+              type="button"
+              onClick={() => setAuthBannerError(null)}
+              className="font-semibold underline shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        ) : null}
 
         <main
           className={`flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto ${
@@ -481,6 +578,11 @@ export default function App() {
             <GoogleBackupView
               db={db}
               prefilledEmail={gmailPrefill}
+              googleUser={googleUser}
+              hasLiveToken={hasLiveToken}
+              authLoading={authLoading}
+              onGoogleSignIn={handleGoogleSignIn}
+              onGoogleSignOut={handleGoogleSignOut}
               onUpdateGoogleBackup={store.updateGoogleBackupSettings}
               onRestoreDatabase={store.restoreDatabase}
             />
@@ -578,6 +680,7 @@ export default function App() {
         recipientLabel={waState.recipientLabel}
         recipientPhone={waState.recipientPhone}
         initialMessage={waState.message}
+        pairContext={waState.pairContext}
         onClose={() => setWaState((prev) => ({ ...prev, open: false }))}
       />
 

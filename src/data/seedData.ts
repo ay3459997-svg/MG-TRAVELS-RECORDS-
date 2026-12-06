@@ -620,7 +620,7 @@ export function createSeedDatabase(): AppDatabase {
     ],
     settings: {
       businessName: 'MG TRAVELS',
-      businessLogo: '/assets/aistudio/Screenshot_20261206_125948_62b9cee0.jpg',
+      businessLogo: '/assets/app-icon.png',
       businessAddress:
         'Shop 14, Shastri Nagar Commercial Complex, Pune - 411006, Maharashtra',
       phoneNumber: '+91 98230 77400',

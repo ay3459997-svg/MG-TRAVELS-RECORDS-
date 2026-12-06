@@ -108,6 +108,7 @@ function createMainWindow() {
     minWidth: 1024,
     minHeight: 680,
     title: 'MG TRAVELS - Car Booking Management System',
+    icon: path.join(__dirname, 'icon.png'),
     autoHideMenuBar: true,
     backgroundColor: '#F4F7FC',
     webPreferences: {

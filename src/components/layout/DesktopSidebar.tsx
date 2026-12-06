@@ -8,6 +8,7 @@ import {
   CloudCog,
   IndianRupee,
   LayoutDashboard,
+  LogOut,
   Monitor,
   Settings,
   Smartphone,
@@ -15,13 +16,19 @@ import {
   Users,
 } from 'lucide-react';
 import { AppSection, AppSettings } from '../../types/models';
+import type { GoogleAuthUser } from '../../utils/googleWorkspace';
 import { BrandLogo } from '../common/BrandLogo';
+import { GoogleSignInButton } from '../common/GoogleSignInButton';
 
 interface DesktopSidebarProps {
   activeSection: AppSection;
   onSelectSection: (section: AppSection) => void;
   settings: AppSettings;
   unreadNotifications: number;
+  googleUser: GoogleAuthUser | null;
+  authLoading: boolean;
+  onGoogleSignIn: () => void;
+  onGoogleSignOut: () => void;
   onTogglePlatformPreview: () => void;
 }
 
@@ -48,8 +55,14 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   onSelectSection,
   settings,
   unreadNotifications,
+  googleUser,
+  authLoading,
+  onGoogleSignIn,
+  onGoogleSignOut,
   onTogglePlatformPreview,
 }) => {
+  const activeEmail = googleUser?.email || settings.googleBackup.connectedEmail;
+
   return (
     <aside className="no-print w-64 shrink-0 bg-gradient-to-b from-[#0E3B8A] via-[#0B2E6E] to-[#081F4D] text-white flex flex-col h-screen sticky top-0 select-none">
       {/* Brand Lockup */}
@@ -108,19 +121,51 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         })}
       </nav>
 
-      {/* Admin Profile & Platform Switch */}
+      {/* Gmail Account Login & Platform Switch */}
       <div className="p-3.5 border-t border-white/10 space-y-2.5">
-        <div className="px-2.5 py-2 rounded-xl bg-white/8 flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-full bg-blue-500/40 border border-white/25 flex items-center justify-center text-xs font-bold text-white shrink-0">
-            {settings.userRole.slice(0, 1)}
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-white truncate">Admin</div>
-            <div className="text-[11px] text-blue-200/80 truncate">
-              {settings.userRole}
+        {googleUser ? (
+          <div className="px-2.5 py-2 rounded-xl bg-white/10 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {googleUser.photoURL ? (
+                <img
+                  src={googleUser.photoURL}
+                  alt={googleUser.displayName}
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 rounded-full border border-white/25 object-cover shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-blue-500/40 border border-white/25 flex items-center justify-center text-xs font-bold text-white shrink-0">
+                  {googleUser.displayName.slice(0, 1).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-white truncate">
+                  {googleUser.displayName}
+                </div>
+                <div className="text-[11px] text-blue-200/80 truncate">
+                  {activeEmail || settings.userRole}
+                </div>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={onGoogleSignOut}
+              title="Sign out of Google account"
+              className="p-1.5 rounded-lg text-blue-200 hover:text-white hover:bg-white/15 shrink-0"
+              aria-label="Sign out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
           </div>
-        </div>
+        ) : (
+          <GoogleSignInButton
+            compact
+            loading={authLoading}
+            onClick={onGoogleSignIn}
+            label="Sign in with Gmail"
+            className="w-full"
+          />
+        )}
 
         <button
           type="button"

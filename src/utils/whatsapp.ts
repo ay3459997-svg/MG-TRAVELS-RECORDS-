@@ -88,3 +88,11 @@ export function buildWhatsAppUrl(phone: string, message: string): string {
   const encoded = encodeURIComponent(message);
   return `https://wa.me/${cleanPhone}?text=${encoded}`;
 }
+
+export function buildWhatsAppAppUrl(phone: string, message: string): string {
+  const cleanPhone = sanitizePhoneForWa(phone);
+  const encoded = encodeURIComponent(message);
+  return cleanPhone
+    ? `whatsapp://send?phone=${cleanPhone}&text=${encoded}`
+    : `whatsapp://send?text=${encoded}`;
+}

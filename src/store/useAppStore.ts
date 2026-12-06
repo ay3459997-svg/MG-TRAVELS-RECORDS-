@@ -26,6 +26,11 @@ function loadInitialDatabase(): AppDatabase {
           settings: {
             ...seed.settings,
             ...(parsed.settings || {}),
+            businessLogo:
+              !parsed.settings?.businessLogo ||
+              parsed.settings.businessLogo.includes('Screenshot_20261206_125948')
+                ? '/assets/app-icon.png'
+                : parsed.settings.businessLogo,
             permissions: {
               ...seed.settings.permissions,
               ...(parsed.settings?.permissions || {}),

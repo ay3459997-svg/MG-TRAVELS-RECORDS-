@@ -26,6 +26,7 @@ const appPaths = await packager({
   overwrite: true,
   asar: true,
   prune: false,
+  icon: path.join(projectRoot, 'electron', 'icon.ico'),
   appVersion: '1.0.0',
   buildVersion: '1.0.0',
   ignore: (filePath) => {

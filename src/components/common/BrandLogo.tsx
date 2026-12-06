@@ -26,8 +26,6 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
     setFailed(false);
   }, [src]);
 
-  const isPhoneScreenshot = src.includes('Screenshot_20261206_125948_62b9cee0.jpg');
-
   return (
     <div
       className={`${SIZE_CLASSES[size]} relative rounded-full overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center shadow-xs ${className}`}
@@ -38,11 +36,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
           alt={`${businessName} logo`}
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className={
-            isPhoneScreenshot
-              ? 'w-full h-full object-cover object-[50%_47.5%] scale-[1.52]'
-              : 'w-full h-full object-cover'
-          }
+          className="w-full h-full object-cover"
         />
       ) : (
         <span className="font-display font-bold text-blue-600 dark:text-blue-400 text-sm">

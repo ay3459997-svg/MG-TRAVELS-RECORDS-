@@ -297,7 +297,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {recentBookings.map((b) => {
               const cust = db.customers.find((c) => c.id === b.customerId);
-              const isAssigned = Boolean(b.driverId && b.vehicleId);
+              const isAssigned = Boolean(b.driverId || b.vehicleId);
               return (
                 <div key={b.id} className="p-3.5 space-y-2">
                   <div
