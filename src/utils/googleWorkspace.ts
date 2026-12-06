@@ -55,24 +55,49 @@ function createGoogleProvider(): GoogleAuthProvider {
   return provider;
 }
 
-// Strict in-memory token cache (never persisted to localStorage or sessionStorage)
+// Strict in-memory token cache & persistent UID reference
 let cachedAccessToken: string | null = null;
+const AUTH_USER_KEY = 'mg_travels_google_user_v1';
 
 function mapFirebaseUser(user: User): GoogleAuthUser {
-  return {
+  const mapped: GoogleAuthUser = {
     uid: user.uid,
     email: user.email || '',
     displayName: user.displayName || user.email?.split('@')[0] || 'Google User',
     photoURL: user.photoURL || null,
   };
+  try {
+    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(mapped));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return mapped;
 }
 
 export function initGoogleAuth(
   onChange: (state: { user: GoogleAuthUser | null; hasLiveToken: boolean }) => void
 ): () => void {
+  // Check cached user immediately on mount for instant state recovery
+  try {
+    const cachedRaw = localStorage.getItem(AUTH_USER_KEY);
+    if (cachedRaw) {
+      const parsed = JSON.parse(cachedRaw) as GoogleAuthUser;
+      if (parsed && parsed.email) {
+        onChange({ user: parsed, hasLiveToken: Boolean(cachedAccessToken) });
+      }
+    }
+  } catch {
+    // Ignore storage parse errors
+  }
+
   return onAuthStateChanged(auth, (user) => {
     if (!user) {
       cachedAccessToken = null;
+      try {
+        localStorage.removeItem(AUTH_USER_KEY);
+      } catch {
+        // Ignore
+      }
       onChange({ user: null, hasLiveToken: false });
       return;
     }
@@ -104,6 +129,11 @@ export async function googleSignIn(): Promise<{
 
 export async function googleSignOut(): Promise<void> {
   cachedAccessToken = null;
+  try {
+    localStorage.removeItem(AUTH_USER_KEY);
+  } catch {
+    // Ignore
+  }
   await signOut(auth);
 }
 
